@@ -59,7 +59,7 @@
   "unit_ms": "{value} ms",
   "perf_interval_tip": "Con qué frecuencia busca el plugin los efectos de suelo que han aparecido.\nLos círculos ya mostrados siguen a la cámara en cada fotograma de todos modos.",
   "perf_budget_tip": "El máximo de tiempo que un fotograma puede dedicar a buscar.\nUna búsqueda más larga continúa en los fotogramas siguientes, así que el juego nunca se entrecorta.\nUn escaneo normal necesita mucho menos de 1 ms.",
-  "perf_max_circles_tip": "Límite máximo de círculos dibujados al mismo tiempo.",
+  "perf_max_circles_tip": "Límite máximo de círculos dibujados al mismo tiempo.\nPor encima de él se conservan los efectos más cercanos a ti.",
   "discovery_nothing_yet": "Todavía no se ha visto nada. Acércate a un efecto de suelo en un mapa.",
   "discovery_turn_on": "Activa «{option}» para listar los efectos de suelo a tu alrededor.",
   "discovery_col_type": "ID de tipo",

@@ -1,5 +1,5 @@
 // Ground Effects settings: defaults, ranges, JSON persistence and the one-time
-// migration of the upstream INI file. No SDK or ImGui dependency.
+// migration of the original plugin's INI file. No SDK or ImGui dependency.
 #pragma once
 
 #include <filesystem>
@@ -36,7 +36,7 @@ constexpr size_t kMaxMatchLen = 191;
 
 struct Settings {
     // When to show
-    bool onlyHostile = true;          // Positioned says the effect is not friendly
+    bool onlyHostile = true;          // skip friendly effects and those whose side cannot be read
     bool skipTownHideout = true;
     bool onlyWhenForeground = true;   // only while the game window has focus
     bool hideWhenMenuVisible = false; // hide while the POEFixer menu is open
@@ -82,7 +82,8 @@ enum class LoadSource { Json, LegacyIni, Defaults, CorruptJson, Unreadable };
 
 // `pluginDir` is the folder the DLL lives in; files go to <pluginDir>/config/.
 LoadSource Load(const std::filesystem::path& pluginDir, Settings& out);
-bool Save(const std::filesystem::path& pluginDir, const std::string& json);
+// `error` (optional) gets the Windows error (a DWORD) when the file could not be written.
+bool Save(const std::filesystem::path& pluginDir, const std::string& json, unsigned long* error = nullptr);
 // Best effort: copies an unreadable GroundEffects.json to GroundEffects.json.unreadable
 // before the first save replaces it.
 void KeepUnreadableCopy(const std::filesystem::path& pluginDir);

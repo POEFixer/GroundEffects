@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.8
+
+- Above "Most circles at once" the effects nearest to you keep their circles, the one you stand in first.
+- "Only hostile effects" leaves out your own and your allies' effects (needs POEFixer 426).
+- An effect whose side could not be read at first is read again instead of staying unmarked.
+- The discovery list counts an effect once, and its log has every field on every line.
+- Settings that cannot be saved are named in the program log with the cause, and a power loss right after a change no longer empties them.
+
 ## 1.0.7
 
 - Built with the current plugin SDK headers (desktop 398: Path of Exile 2 1.0). Nothing changes in what the plugin does.

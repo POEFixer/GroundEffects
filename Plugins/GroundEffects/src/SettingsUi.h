@@ -1,5 +1,4 @@
-// The Ground Effects tab in the host's Plugins window. One small function per
-// card, so each card can move to the shared plugin UI kit on its own.
+// The Ground Effects tab in the host's Plugins window.
 #pragma once
 
 #include "Overlay.h"

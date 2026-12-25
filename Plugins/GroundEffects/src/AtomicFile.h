@@ -1,6 +1,9 @@
-// Unicode-safe whole-file read and atomic replace (temporary file, then
-// MoveFileExW with MOVEFILE_REPLACE_EXISTING), so a crash or a full disk never
-// leaves a half-written settings file behind. Never throws.
+// Unicode-safe whole-file read and atomic replace: a temporary file, flushed to
+// disk, then renamed over the target, so a crash, a full disk or a power loss
+// leaves the old file or the new one, never a partial or empty one. Failures are
+// return values; only std::bad_alloc can be thrown, and the callers catch it.
+// Amanamu Void Alert, Ground Effects and Where Are You Going hold identical
+// copies of this file: change all three.
 #pragma once
 
 #ifndef NOMINMAX
@@ -49,35 +52,56 @@ inline bool ReadAll(const std::filesystem::path& path, std::string& out) {
     return ok;
 }
 
-inline bool WriteAll(const std::filesystem::path& path, const std::string& data) {
+// `error` (optional) gets the Windows error of the step that failed.
+inline bool WriteAll(const std::filesystem::path& path, const std::string& data, DWORD* error = nullptr) {
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
     std::filesystem::path tmp = path;
     tmp += L".tmp";
-    FILE* f = nullptr;
-    if (_wfopen_s(&f, tmp.c_str(), L"wb") != 0 || !f) return false;
-    const bool wrote = std::fwrite(data.data(), 1, data.size(), f) == data.size();
-    const bool flushed = std::fflush(f) == 0;
-    std::fclose(f);
-    if (!wrote || !flushed) {
-        ::DeleteFileW(tmp.c_str());
+    const HANDLE f = ::CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) {
+        if (error) *error = ::GetLastError();
         return false;
     }
-    if (!::MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        ::DeleteFileW(tmp.c_str());
-        return false;
+    const DWORD size = static_cast<DWORD>(data.size());
+    DWORD written = 0;
+    bool ok = ::WriteFile(f, data.data(), size, &written, nullptr) && written == size && ::FlushFileBuffers(f);
+    DWORD failure = ok ? 0 : ::GetLastError();   // before the calls below replace it
+    ::CloseHandle(f);
+    if (ok) {
+        ok = ::MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+        if (!ok) failure = ::GetLastError();
     }
-    return true;
+    if (!ok) {
+        ::DeleteFileW(tmp.c_str());
+        if (error) *error = failure;
+    }
+    return ok;
 }
 
-inline bool AppendAll(const std::filesystem::path& path, const std::string& data) {
-    std::error_code ec;
-    std::filesystem::create_directories(path.parent_path(), ec);
-    FILE* f = nullptr;
-    if (_wfopen_s(&f, path.c_str(), L"ab") != 0 || !f) return false;
-    const bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size();
-    std::fclose(f);
-    return ok;
+// The program log's line for a settings file that cannot be written: which file,
+// why, and what happens to the change.
+inline std::string WriteFailedText(const char* plugin, const char* file, DWORD error) {
+    const char* cause = "Windows refused it";
+    switch (error) {
+    case ERROR_ACCESS_DENIED:
+    case ERROR_WRITE_PROTECT:
+        cause = "the file or its folder is read-only, or another program blocks it";
+        break;
+    case ERROR_SHARING_VIOLATION:
+    case ERROR_LOCK_VIOLATION:
+        cause = "another program holds it open";
+        break;
+    case ERROR_DISK_FULL:
+    case ERROR_HANDLE_DISK_FULL:
+        cause = "the disk is full";
+        break;
+    case ERROR_PATH_NOT_FOUND:
+        cause = "its folder does not exist and could not be created";
+        break;
+    }
+    return std::string(plugin) + ": " + file + " could not be saved: " + cause + " (Windows error " +
+           std::to_string(error) + "). The changed settings stay in use and are saved again with the next autosave";
 }
 
 } // namespace AtomicFile

@@ -1,11 +1,14 @@
 #include "Scanner.h"
 
-#include "AtomicFile.h"
 #include "TextMatch.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
+#include <filesystem>
+#include <limits>
+#include <system_error>
 
 namespace GroundEffects {
 
@@ -15,7 +18,7 @@ constexpr float  kFallbackRadius = 40.0f;
 constexpr float  kMinRadius = 4.0f;
 constexpr float  kMaxRadius = 500.0f;
 constexpr size_t kMaxDiscoveryRows = 200;
-constexpr int    kMaxReadAttempts = 5;   // a ground-effect path whose component is not readable yet
+constexpr int    kMaxReadAttempts = 5;   // attempts while an effect's component or side is not readable yet
 
 std::string WideToUtf8(const std::wstring& ws) {
     if (ws.empty()) return {};
@@ -25,6 +28,39 @@ std::string WideToUtf8(const std::wstring& ws) {
     std::string out(static_cast<size_t>(needed), '\0');
     ::WideCharToMultiByte(CP_UTF8, 0, ws.data(), static_cast<int>(ws.size()), out.data(), needed, nullptr, nullptr);
     return out;
+}
+
+bool AppendToFile(const std::filesystem::path& path, const std::string& data) {
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, path.c_str(), L"ab") != 0 || !f) return false;
+    const bool written = std::fwrite(data.data(), 1, data.size(), f) == data.size();
+    return std::fclose(f) == 0 && written;
+}
+
+std::string DiscoveryLogLine(const DiscoveryRow& row) {
+    char radius[32];
+    std::snprintf(radius, sizeof(radius), "%.1f", row.radius);
+    return "TypeId=" + row.typeId + " | Radius=" + radius + " | Friendly=" +
+           (row.positionedValid ? (row.friendly ? "yes" : "no") : "unknown") + " | EndEffect=" + row.endEffect +
+           " | BuffVisual1=" + row.buffVisual1 + " | BuffVisual2=" + row.buffVisual2 + " | AoFile=" + row.aoFile +
+           " | Path=" + row.path + "\r\n";
+}
+
+// Above the cap the effects nearest the player stay, the ones the player stands in
+// first. They are then ordered by id, so overlapping translucent circles keep one
+// drawing order from pass to pass.
+void KeepNearest(std::vector<Marker>& markers, size_t cap) {
+    if (markers.size() <= cap) return;
+    std::nth_element(markers.begin(), markers.begin() + static_cast<std::ptrdiff_t>(cap), markers.end(),
+                     [](const Marker& a, const Marker& b) {
+                         if (a.edgeDistance != b.edgeDistance) return a.edgeDistance < b.edgeDistance;
+                         return a.entityId < b.entityId;
+                     });
+    markers.resize(cap);
+    std::sort(markers.begin(), markers.end(),
+              [](const Marker& a, const Marker& b) { return a.entityId < b.entityId; });
 }
 
 } // namespace
@@ -101,7 +137,7 @@ void Scanner::Tick(const PluginSDK::Context& ctx, const Settings& s, Clock::time
         }
         m_PassMs += std::chrono::duration<double, std::milli>(Clock::now() - start).count();
         ++m_PassFrames;
-        if (m_Cursor >= m_Pending.size()) FinishPass();
+        if (m_Cursor >= m_Pending.size()) FinishPass(s);
     }
 
     if (m_DiscoveryLog && !m_LogBuffer.empty() && now >= m_NextLogFlush) {
@@ -149,6 +185,8 @@ void Scanner::BeginPass(const PluginSDK::Context& ctx, const Settings& s, Clock:
         return;
     }
 
+    m_PassPlayerX = snap.Player.WorldX;
+    m_PassPlayerY = snap.Player.WorldY;
     m_Pending = std::move(snap.Entities);
     m_Cursor = 0;
     m_Active = true;
@@ -160,19 +198,16 @@ void Scanner::BeginPass(const PluginSDK::Context& ctx, const Settings& s, Clock:
     m_PassReads = 0;
 }
 
-void Scanner::ReadKnown(const PluginSDK::Context& ctx, const PluginSDK::Entity& e, bool prefilter, Known& k) {
-    k.address = e.Address;
-    const bool pathLooksRight = GroundText::LooksLikeGroundEffectPath(e.Path);
-    if (prefilter && !pathLooksRight) return;   // not a ground effect, never read
-
+void Scanner::ReadKnown(const PluginSDK::Context& ctx, const PluginSDK::Entity& e, Known& k) {
+    k.readDue = false;
     const PluginSDK::GroundEffect ge = ctx.Components.ReadGroundEffect(e.Address);
     ++m_PassReads;
+    ++k.readAttempts;
     if (!ge.Valid) {
         // A just-spawned effect may not be readable yet: try again on later passes.
-        if (pathLooksRight && ++k.readAttempts < kMaxReadAttempts) k.retry = true;
+        k.readDue = k.pathLooksRight && k.readAttempts < kMaxReadAttempts;
         return;
     }
-    k.retry = false;
     k.groundEffect = true;
     k.typeId = ge.TypeId;
     k.endEffect = ge.EndEffect;
@@ -193,6 +228,8 @@ void Scanner::ReadKnown(const PluginSDK::Context& ctx, const PluginSDK::Entity& 
         const PluginSDK::Positioned p = ctx.Components.ReadPositioned(e.Components.Positioned);
         k.positionedValid = p.Valid;
         k.friendly = p.Valid && p.IsFriendly;
+        // Its side decides whether it is marked, so a failed read is not the answer yet.
+        k.readDue = !p.Valid && k.readAttempts < kMaxReadAttempts;
     }
 
     std::string search;
@@ -212,21 +249,23 @@ void Scanner::Process(const PluginSDK::Context& ctx, const Settings& s, const Pl
     auto [it, inserted] = m_Known.try_emplace(e.Id);
     Known& k = it->second;
     if (!inserted && k.address != e.Address) k = Known{};     // the id now names another entity
-    if (k.address == 0 || k.retry) {
-        k.retry = false;
-        ReadKnown(ctx, e, s.usePathPrefilter, k);
+    if (k.address == 0) {
+        k.address = e.Address;
+        k.pathLooksRight = GroundText::LooksLikeGroundEffectPath(e.Path);
     }
     k.pass = m_Pass;
+    if (s.usePathPrefilter && !k.pathLooksRight) return;   // not a ground effect: never read
+    if (k.readDue) ReadKnown(ctx, e, k);
     if (!k.groundEffect) return;
 
-    if (m_Discovery && !k.discovered) AddDiscovery(k);
+    if (m_Discovery && !k.discovered && !k.readDue) AddDiscovery(k);
     if (s.onlyHostile && (!k.positionedValid || k.friendly)) return;
 
     if (k.ruleRevision != m_RuleRevision) {
         k.rule = MatchRule(k);
         k.ruleRevision = m_RuleRevision;
     }
-    if (k.rule < 0 || static_cast<int>(m_Building.size()) >= s.maxMarkers) return;
+    if (k.rule < 0) return;
 
     Marker m;
     m.entityId = e.Id;
@@ -234,12 +273,16 @@ void Scanner::Process(const PluginSDK::Context& ctx, const Settings& s, const Pl
     m.y = e.WorldY;
     m.z = e.WorldZ;
     m.radius = k.radius;
+    const float dx = e.WorldX - m_PassPlayerX, dy = e.WorldY - m_PassPlayerY;
+    const float edge = std::sqrt(dx * dx + dy * dy) - k.radius;
+    m.edgeDistance = std::isfinite(edge) ? edge : std::numeric_limits<float>::max();
     m.rule = k.rule;
     m.typeId = k.typeId;
     m_Building.push_back(std::move(m));
 }
 
-void Scanner::FinishPass() {
+void Scanner::FinishPass(const Settings& s) {
+    KeepNearest(m_Building, static_cast<size_t>(std::clamp(s.maxMarkers, Limits::kMaxMarkersMin, Limits::kMaxMarkersMax)));
     m_Markers.swap(m_Building);
     m_Building.clear();
     m_Active = false;
@@ -262,7 +305,7 @@ void Scanner::AddDiscovery(Known& k) {
     // Remember even when the table is full so the same entity is not re-checked.
     k.discovered = true;
     std::string key = k.typeId + '|' + k.buffVisual1 + '|' + k.buffVisual2 + '|' + k.aoFile + '|' +
-                      (k.friendly ? '1' : '0');
+                      (!k.positionedValid ? '?' : k.friendly ? '1' : '0');
     for (DiscoveryRow& r : m_Rows) {
         if (r.key == key) { ++r.seen; return; }
     }
@@ -281,37 +324,25 @@ void Scanner::AddDiscovery(Known& k) {
     row.seen = 1;
     row.key = std::move(key);
 
-    if (m_DiscoveryLog) {
-        char radius[32];
-        std::snprintf(radius, sizeof(radius), "%.1f", row.radius);
-        m_LogBuffer += "TypeId=" + row.typeId + " | Radius=" + radius + " | Friendly=" +
-                       (row.positionedValid ? (row.friendly ? "yes" : "no") : "unknown") +
-                       " | EndEffect=" + row.endEffect + " | BuffVisual1=" + row.buffVisual1 +
-                       " | BuffVisual2=" + row.buffVisual2 + " | AoFile=" + row.aoFile +
-                       " | Path=" + row.path + "\r\n";
-    }
+    if (m_DiscoveryLog) m_LogBuffer += DiscoveryLogLine(row);
     m_Rows.push_back(std::move(row));
 }
 
 void Scanner::SetDiscovery(bool enabled) {
-    if (enabled && !m_Discovery) {
-        for (auto& [id, k] : m_Known) k.discovered = false;
-        m_ForceScan = true;
-    }
+    if (enabled && !m_Discovery) m_ForceScan = true;
     m_Discovery = enabled;
 }
 
 void Scanner::SetDiscoveryLog(bool enabled, const std::filesystem::path& logFile) {
-    if (!enabled) FlushDiscoveryLog();
+    if (!enabled) {
+        FlushDiscoveryLog();
+        m_LogBuffer.clear();
+    }
     m_LogFile = logFile;
     m_DiscoveryLog = enabled;
     if (enabled) {
         // Log what is already in the table once, then every new kind as it appears.
-        for (const DiscoveryRow& row : m_Rows) {
-            m_LogBuffer += "TypeId=" + row.typeId + " | EndEffect=" + row.endEffect + " | BuffVisual1=" +
-                           row.buffVisual1 + " | BuffVisual2=" + row.buffVisual2 + " | AoFile=" + row.aoFile +
-                           " | Path=" + row.path + "\r\n";
-        }
+        for (const DiscoveryRow& row : m_Rows) m_LogBuffer += DiscoveryLogLine(row);
     }
 }
 
@@ -321,9 +352,10 @@ void Scanner::ClearDiscovery() {
 }
 
 void Scanner::FlushDiscoveryLog() {
-    if (m_LogBuffer.empty()) return;
-    if (m_DiscoveryLog && !m_LogFile.empty()) AtomicFile::AppendAll(m_LogFile, m_LogBuffer);
-    m_LogBuffer.clear();
+    if (m_LogBuffer.empty() || !m_DiscoveryLog || m_LogFile.empty()) return;
+    // Each kind is written once, so its line waits while the file cannot be written
+    // (another program has it open).
+    if (AppendToFile(m_LogFile, m_LogBuffer)) m_LogBuffer.clear();
 }
 
 } // namespace GroundEffects

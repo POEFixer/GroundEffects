@@ -59,7 +59,7 @@
   "unit_ms": "{value} ms",
   "perf_interval_tip": "Wie oft das Plugin nach neu erschienenen Bodeneffekten sucht.\nBereits angezeigte Kreise folgen der Kamera in jedem Fall in jedem Frame.",
   "perf_budget_tip": "Die meiste Zeit, die ein Frame mit der Suche verbringen darf.\nEine längere Suche wird in den nächsten Frames fortgesetzt, sodass das Spiel nie ruckelt.\nEin Scan braucht normalerweise weit weniger als 1 ms.",
-  "perf_max_circles_tip": "Obergrenze der Kreise, die gleichzeitig gezeichnet werden.",
+  "perf_max_circles_tip": "Obergrenze der Kreise, die gleichzeitig gezeichnet werden.\nDarüber hinaus bleiben die Effekte, die dir am nächsten sind.",
   "discovery_nothing_yet": "Noch nichts gesehen. Geh in einer Karte in die Nähe eines Bodeneffekts.",
   "discovery_turn_on": "„{option}“ einschalten, um die Bodeneffekte um dich herum aufzulisten.",
   "discovery_col_type": "Typ-ID",

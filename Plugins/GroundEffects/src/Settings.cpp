@@ -36,7 +36,7 @@ Rule MakeRule(const char* label, const char* match, Color4 c) {
     return r;
 }
 
-// ---- JSON field readers that never throw ----------------------------------
+// JSON field readers: a key with the wrong type is ignored.
 bool ReadBool(const json& j, const char* key, bool& v) {
     auto it = j.find(key);
     if (it == j.end() || !it->is_boolean()) return false;
@@ -45,7 +45,8 @@ bool ReadBool(const json& j, const char* key, bool& v) {
 }
 void ReadInt(const json& j, const char* key, int& v) {
     auto it = j.find(key);
-    if (it != j.end() && it->is_number()) v = static_cast<int>(it->get<double>());
+    // Limited first: a number no int holds has no defined conversion.
+    if (it != j.end() && it->is_number()) v = static_cast<int>(std::clamp(it->get<double>(), -1.0e9, 1.0e9));
 }
 void ReadFloat(const json& j, const char* key, float& v) {
     auto it = j.find(key);
@@ -66,7 +67,7 @@ void ReadColor(const json& j, const char* key, Color4& c) {
     c = Color4{ v[0], v[1], v[2], v[3] };
 }
 
-// ---- legacy INI value parsers (locale-independent) -------------------------
+// Value parsers of the original plugin's INI file, independent of the locale.
 using Kv = std::unordered_map<std::string, std::string>;
 
 const std::string* Find(const Kv& kv, const std::string& key) {
@@ -112,8 +113,8 @@ bool IniColor(const std::string& s, Color4& c) {
     return true;
 }
 
-// Upstream dropped rules that targeted explosions / server effects, which this
-// plugin cannot see; keep doing that so migrated configs stay clean.
+// Rules for explosions and server effects, which this plugin cannot see: the
+// migration drops them, as the original plugin did.
 bool IsLegacyExplosionRule(const Rule& r) {
     const std::string m = GroundText::ToLower(r.match);
     return m.find("explosion") != std::string::npos || m.find("ondeath") != std::string::npos ||
@@ -221,7 +222,7 @@ bool ParseLegacyIni(const std::string& text, Settings& out) {
     s.fillCircles = IniBool(kv, "FillCircles", s.fillCircles);
     s.showLabels = IniBool(kv, "ShowLabels", s.showLabels);
     s.scanIntervalMs = IniInt(kv, "ScanIntervalMs", s.scanIntervalMs);
-    // Upstream's per-scan budget (3-30 ms, default 8) becomes a per-frame budget.
+    // The original plugin's budget per scan (3-30 ms, default 8) becomes a budget per frame.
     s.scanBudgetMs = IniInt(kv, "MaxScanTimeMs", s.scanBudgetMs);
     s.maxMarkers = IniInt(kv, "MaxMarkers", s.maxMarkers);
     s.circleSegments = IniInt(kv, "CircleSegments", s.circleSegments);
@@ -290,7 +291,7 @@ LoadSource Load(const std::filesystem::path& pluginDir, Settings& out) {
     const std::filesystem::path jsonPath = dir / kJsonName;
     if (AtomicFile::ReadAll(jsonPath, text)) {
         if (ParseJson(text, out)) return LoadSource::Json;
-        // Keep the unreadable file for the user instead of overwriting it.
+        // Damaged: keep it for the player under another name instead of overwriting it.
         std::filesystem::path aside = jsonPath;
         aside += L".corrupt";
         ::MoveFileExW(jsonPath.c_str(), aside.c_str(), MOVEFILE_REPLACE_EXISTING);
@@ -315,9 +316,12 @@ void KeepUnreadableCopy(const std::filesystem::path& pluginDir) {
     ::CopyFileW(jsonPath.c_str(), aside.c_str(), FALSE);
 }
 
-bool Save(const std::filesystem::path& pluginDir, const std::string& jsonText) {
-    if (pluginDir.empty()) return false;
-    return AtomicFile::WriteAll(ConfigDir(pluginDir) / kJsonName, jsonText);
+bool Save(const std::filesystem::path& pluginDir, const std::string& jsonText, unsigned long* error) {
+    if (pluginDir.empty()) {
+        if (error) *error = ERROR_PATH_NOT_FOUND;
+        return false;
+    }
+    return AtomicFile::WriteAll(ConfigDir(pluginDir) / kJsonName, jsonText, error);
 }
 
 } // namespace GroundEffects

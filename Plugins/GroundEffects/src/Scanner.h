@@ -3,9 +3,10 @@
 // Work is spread over frames: a pass takes one entity list (only Renderable
 // entities, filtered before the SDK copies any strings), then walks it within a
 // per-frame time budget. The GroundEffect component of an entity never changes,
-// so it is read once per entity and remembered until the area changes; later
-// passes only refresh positions. A finished pass replaces the marker list in one
-// step, so markers never flicker while a pass is in progress.
+// so once read it is remembered while the entity stays in the list; later passes
+// only refresh positions. A pass without the entity forgets it, and it is read
+// again when it comes back. A finished pass replaces the marker list in one step,
+// so markers never flicker while a pass is in progress.
 #pragma once
 
 #include "../../../POEFixer/plugin_sdk/PluginSDK.h"
@@ -24,6 +25,7 @@ struct Marker {
     uint32_t    entityId = 0;
     float       x = 0.0f, y = 0.0f, z = 0.0f;
     float       radius = 40.0f;
+    float       edgeDistance = 0.0f;   // from the player to the circle's edge at the pass; negative: inside it
     int         rule = -1;       // index into Settings::rules at the rules revision of the pass
     std::string typeId;          // label fallback when the rule has no label
 };
@@ -39,7 +41,7 @@ struct DiscoveryRow {
 };
 
 struct ScanStats {
-    size_t knownEntities = 0;    // remembered entity reads this area
+    size_t knownEntities = 0;    // entities remembered after the last pass
     size_t lastPassEntities = 0;
     int    lastPassFrames = 0;
     double lastPassMs = 0.0;     // scan time summed over the frames of the pass
@@ -50,10 +52,11 @@ class Scanner {
 public:
     using Clock = std::chrono::steady_clock;
 
-    // Drop everything (area change, leaving the game, disable).
+    // Drops the scan state (leaving the game, disable). The discovery list and its
+    // log stay.
     void Reset();
-    // Rules were added, removed, enabled/disabled or their match text changed:
-    // rematch and rebuild at once.
+    // Rules were added, removed, reordered, switched or their match text changed:
+    // the next Tick rematches the markers and starts a new pass.
     void OnRulesChanged();
     // Start a new pass on the next Tick even if the interval has not elapsed.
     void RequestRescan() { m_ForceScan = true; }
@@ -76,11 +79,12 @@ private:
     struct Known {
         uintptr_t   address = 0;
         uint32_t    pass = 0;            // last pass that saw this entity
+        bool        pathLooksRight = false;   // its path is one ground effects use
+        bool        readDue = true;      // not read yet, or a component was not readable: read it next pass
         bool        groundEffect = false;
         bool        positionedValid = false;
         bool        friendly = false;
         bool        discovered = false;
-        bool        retry = false;       // component not readable yet: read again next pass
         int         readAttempts = 0;
         float       radius = 0.0f;
         std::string typeId, endEffect, buffVisual1, buffVisual2, aoFile, path;
@@ -91,11 +95,11 @@ private:
 
     void BeginPass(const PluginSDK::Context& ctx, const Settings& s, Clock::time_point now);
     void Process(const PluginSDK::Context& ctx, const Settings& s, const PluginSDK::Entity& e);
-    void ReadKnown(const PluginSDK::Context& ctx, const PluginSDK::Entity& e, bool prefilter, Known& k);
+    void ReadKnown(const PluginSDK::Context& ctx, const PluginSDK::Entity& e, Known& k);
     void PrepareRules(const Settings& s);
     int  MatchRule(const Known& k) const;
     void AddDiscovery(Known& k);
-    void FinishPass();
+    void FinishPass(const Settings& s);
 
     std::unordered_map<uint32_t, Known> m_Known;
     std::vector<PluginSDK::Entity> m_Pending;
@@ -115,6 +119,8 @@ private:
     std::vector<bool>        m_RuleEnabled;
     uint32_t m_RuleRevision = 1;
     bool     m_RulesDirty = true;
+
+    float m_PassPlayerX = 0.0f, m_PassPlayerY = 0.0f;   // the player where the pass's entity list was taken
 
     ScanStats m_Stats;
     double    m_PassMs = 0.0;

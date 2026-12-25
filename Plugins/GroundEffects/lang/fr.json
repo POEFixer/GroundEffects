@@ -59,7 +59,7 @@
   "unit_ms": "{value} ms",
   "perf_interval_tip": "Fréquence à laquelle le plugin cherche les effets au sol apparus.\nLes cercles déjà affichés suivent de toute façon la caméra à chaque image.",
   "perf_budget_tip": "Le temps maximal qu'une image peut consacrer à la recherche.\nUne recherche plus longue se poursuit dans les images suivantes : le jeu ne saccade donc jamais.\nUne recherche demande normalement bien moins de 1 ms.",
-  "perf_max_circles_tip": "Nombre maximal de cercles dessinés en même temps.",
+  "perf_max_circles_tip": "Nombre maximal de cercles dessinés en même temps.\nAu-delà, les effets les plus proches de vous sont conservés.",
   "discovery_nothing_yet": "Rien vu pour l'instant. Approchez-vous d'un effet au sol dans une carte.",
   "discovery_turn_on": "Activez « {option} » pour lister les effets au sol autour de vous.",
   "discovery_col_type": "ID de type",

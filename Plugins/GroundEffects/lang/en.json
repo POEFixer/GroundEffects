@@ -59,7 +59,7 @@
   "unit_ms": "{value} ms",
   "perf_interval_tip": "How often the plugin looks for ground effects that appeared.\nCircles already shown follow the camera every frame either way.",
   "perf_budget_tip": "The most time one frame may spend looking.\nA longer search continues in the next frames, so the game never stutters.\nA scan normally needs far less than 1 ms.",
-  "perf_max_circles_tip": "Upper limit of circles drawn at the same time.",
+  "perf_max_circles_tip": "Upper limit of circles drawn at the same time.\nAbove it, the effects nearest to you are kept.",
   "discovery_nothing_yet": "Nothing seen yet. Walk near a ground effect in a map.",
   "discovery_turn_on": "Turn on \"{option}\" to list the ground effects around you.",
   "discovery_col_type": "Type id",

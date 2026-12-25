@@ -57,7 +57,7 @@ inline constexpr PluginSDK::I18n::Entry kPluginLangEn[] = {
     { "perf_interval", "Look for new effects every" },
     { "perf_interval_tip", "How often the plugin looks for ground effects that appeared.\nCircles already shown follow the camera every frame either way." },
     { "perf_max_circles", "Most circles at once" },
-    { "perf_max_circles_tip", "Upper limit of circles drawn at the same time." },
+    { "perf_max_circles_tip", "Upper limit of circles drawn at the same time.\nAbove it, the effects nearest to you are kept." },
     { "rule_caustic_cloud", "Caustic Cloud" },
     { "rule_chilled_ground", "Chilled Ground" },
     { "rule_ignited_ground", "Ignited Ground" },

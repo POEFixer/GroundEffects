@@ -15,9 +15,8 @@ namespace {
 
 constexpr float kPi = 3.14159265358979323846f;
 constexpr int   kMaxLabels = 64;
-// The outline is centred on the effect's real edge (ImGui 1.93: thickness comes
-// before the flags; the stroke position is spelled out so the dark edge stays
-// half outside, half inside the coloured line).
+// The outline is centred on the effect's real edge, so the dark edge shows on both
+// sides of the coloured line (ImGui 1.93 strokes a closed shape inside by default).
 constexpr ImDrawFlags kClosedCentered = ImDrawFlags_Closed | ImDrawFlags_StrokeCenter;
 
 ImU32 ToU32(const Color4& c, float alpha) {
@@ -33,11 +32,8 @@ bool Overlaps(const ImVec4& a, const ImVec4& b) {
 void DrawOverlay(const PluginSDK::Context& ctx, const Settings& s, const std::vector<Marker>& markers,
                  OverlayStats& stats) {
     const auto t0 = std::chrono::steady_clock::now();
-    stats.drawn = 0;
-    if (markers.empty()) {
-        stats.lastFrameUs = 0.0;
-        return;
-    }
+    stats = OverlayStats{};
+    if (markers.empty()) return;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     if (!dl) return;
 

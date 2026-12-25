@@ -59,7 +59,7 @@
   "unit_ms": "{value} ms",
   "perf_interval_tip": "Com que frequência o plugin procura efeitos no chão que surgiram.\nOs círculos já exibidos seguem a câmera a cada quadro de qualquer forma.",
   "perf_budget_tip": "O maior tempo que um quadro pode gastar procurando.\nUma busca mais longa continua nos quadros seguintes, então o jogo nunca trava.\nNormalmente uma busca precisa de bem menos que 1 ms.",
-  "perf_max_circles_tip": "Limite máximo de círculos desenhados ao mesmo tempo.",
+  "perf_max_circles_tip": "Limite máximo de círculos desenhados ao mesmo tempo.\nAcima dele, ficam os efeitos mais próximos de você.",
   "discovery_nothing_yet": "Nada visto ainda. Aproxime-se de um efeito no chão em um mapa.",
   "discovery_turn_on": "Ative \"{option}\" para listar os efeitos no chão ao seu redor.",
   "discovery_col_type": "ID do tipo",

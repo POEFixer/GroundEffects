@@ -59,7 +59,7 @@
   "unit_ms": "{value} 毫秒",
   "perf_interval_tip": "外掛多久搜尋一次新出現的地面效果。\n無論如何，已顯示的圓圈每個影格都會跟隨鏡頭移動。",
   "perf_budget_tip": "單一影格最多可花在搜尋上的時間。\n較長的搜尋會延續到之後的影格，因此遊戲不會卡頓。\n一次掃描通常只需遠少於 1 毫秒。",
-  "perf_max_circles_tip": "同時繪製的圓圈數量上限。",
+  "perf_max_circles_tip": "同時繪製的圓圈數量上限。\n超過時，保留離你最近的效果。",
   "discovery_nothing_yet": "尚未看到任何效果。請在地圖中走近一個地面效果。",
   "discovery_turn_on": "開啟「{option}」，即可列出你周圍的地面效果。",
   "discovery_col_type": "類型 ID",
