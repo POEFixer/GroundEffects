@@ -31,7 +31,7 @@ and press **+** on its row: a rule for its type id is added at the bottom of the
 - **Height offset**: moves all circles up or down; leave it at 0 unless circles float or sink.
 
 ### When to show
-- **Only hostile effects**: skip effects created by you and your allies.
+- **Only hostile effects**: skip effects created by you and your allies (needs POEFixer 426 or later).
 - **Hide in towns and hideouts**.
 - **Only while the game window is active**: hide the circles while another window is in front of the game.
 - **Hide while the POEFixer menu is open**.
@@ -45,7 +45,8 @@ enabled match wins; use the arrows to reorder them. **Restore default rules** br
 ### Performance
 - **Look for new effects every**: how often new effects are picked up (circles already shown move every frame).
 - **Scan time per frame**: the most time one frame may spend looking; a longer search continues next frame.
-- **Most circles at once**: upper limit of circles drawn together.
+- **Most circles at once**: upper limit of circles drawn together. Above it the effects nearest to you keep their
+  circles, the one you stand in first.
 
 ### Diagnostics
 Live numbers (circles, scan cost), **Fast path filter** (read only entities whose path looks like a ground
