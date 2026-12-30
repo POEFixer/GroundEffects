@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.9
+
+- Built with the plugin SDK headers of POEFixer 438. Nothing changes in what the plugin does.
+
 ## 1.0.8
 
 - Above "Most circles at once" the effects nearest to you keep their circles, the one you stand in first.
